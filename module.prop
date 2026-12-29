@@ -1,6 +1,6 @@
 id=zerolag_shield
 name=ZeroLag Shield (All-in-One Ad & Anti-Bypass)
-version=v1.1.0
-versionCode=110
+version=v1.1.1
+versionCode=111
 author=Eng. Zeyad Saber
-description=Systemless Hosts + Anti-Bypass iptables (ForceDNS, DoH & QUIC) + Per-App Gaming & Banking UID Bypass + HyperOS Ad Shield + KernelSU WebUI. Zero VPN, Zero Lag.
+description=Systemless Hosts (Hosts + Adblock parser) + Anti-Bypass iptables (ForceDNS, DoH & QUIC) + Per-App Gaming & Banking UID Bypass + HyperOS Ad Shield + KernelSU WebUI.

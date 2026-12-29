@@ -1,5 +1,8 @@
 #!/system/bin/sh
-# ZeroLag Shield v1.1.0 Core Engine (Hosts + Anti-Bypass iptables + Per-App UID Bypass + HyperOS Shield)
+# ZeroLag Shield v1.1.1 Core Engine (Universal Hosts/Adblock Parser + Anti-Bypass iptables + Per-App UID Bypass)
+
+PATH="/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk:/system/bin:/vendor/bin:$PATH"
+export PATH
 
 MODDIR="${0%/*}/.."
 DATA_DIR="/data/adb/zerolag_shield"
@@ -31,14 +34,22 @@ find_busybox() {
 
 BB="$(find_busybox)"
 
+run_awk() {
+    if [ -n "$BB" ]; then
+        "$BB" awk "$@"
+    else
+        awk "$@"
+    fi
+}
+
 get_pkg_uid() {
     pkg="$1"
     uid=""
     if [ -r /data/system/packages.list ]; then
-        uid="$(awk -v p="$pkg" '$1 == p { print $2; exit }' /data/system/packages.list 2>/dev/null)"
+        uid="$(run_awk -v p="$pkg" '$1 == p { print $2; exit }' /data/system/packages.list 2>/dev/null)"
     fi
     if [ -z "$uid" ] && command -v dumpsys >/dev/null 2>&1; then
-        uid="$(dumpsys package "$pkg" 2>/dev/null | awk '/userId=/ { sub(/.*userId=/, ""); sub(/[^0-9].*/, ""); print; exit }')"
+        uid="$(dumpsys package "$pkg" 2>/dev/null | run_awk '/userId=/ { sub(/.*userId=/, ""); sub(/[^0-9].*/, ""); print; exit }')"
     fi
     echo "$uid"
 }
@@ -46,13 +57,15 @@ get_pkg_uid() {
 fetch_url() {
     url="$1"
     out="$2"
+    rm -f "$out"
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --connect-timeout 15 --max-time 60 -A "ZeroLagShield/1.1" "$url" -o "$out" && return 0
+        curl -fsSL --connect-timeout 15 --max-time 90 -A "ZeroLagShield/1.1" "$url" -o "$out" && [ -s "$out" ] && return 0
+        curl -kfsSL --connect-timeout 15 --max-time 90 -A "ZeroLagShield/1.1" "$url" -o "$out" && [ -s "$out" ] && return 0
     fi
     if [ -n "$BB" ]; then
-        "$BB" wget -q -T 30 -O "$out" "$url" && return 0
+        "$BB" wget -q --no-check-certificate -T 45 -O "$out" "$url" && [ -s "$out" ] && return 0
     elif command -v wget >/dev/null 2>&1; then
-        wget -q -T 30 -O "$out" "$url" && return 0
+        wget -q --no-check-certificate -T 45 -O "$out" "$url" && [ -s "$out" ] && return 0
     fi
     return 1
 }
@@ -107,7 +120,6 @@ apply_iptables() {
     flush_iptables
     BYPASS_UIDS="$(collect_bypass_uids)"
 
-    # 1. ForceDNS (Redirect hardcoded port 53 traffic to chosen upstream DNS)
     if [ "$ENABLE_FORCEDNS" = "1" ] && [ -n "$DNS_UPSTREAM_V4" ]; then
         if command -v iptables >/dev/null 2>&1; then
             iptables -t nat -N ZLS_DNS 2>/dev/null || iptables -t nat -F ZLS_DNS
@@ -125,7 +137,6 @@ apply_iptables() {
         fi
     fi
 
-    # 2. Filter Chain (DoH/DoT Anti-Bypass + QUIC UDP 443 Drop)
     if [ "$ENABLE_DOH_BLOCK" = "1" ] || [ "$ENABLE_QUIC_BLOCK" = "1" ]; then
         if command -v iptables >/dev/null 2>&1; then
             iptables -N ZLS_FILTER 2>/dev/null || iptables -F ZLS_FILTER
@@ -182,30 +193,60 @@ apply_hyperos_pkgs() {
     log "HyperOS ad packages mode set to $mode."
 }
 
+# Universal extractor: parses hosts (0.0.0.0/127.0.0.1 d), adblock (||d^), and plain domains
+extract_domains() {
+    tr -d '\r' < "$1" | run_awk '
+        /^[[:space:]]*(#|!|$)/ { next }
+        /^@@/ { next }
+        {
+            d = ""
+            if (($1 == "0.0.0.0" || $1 == "127.0.0.1") && NF >= 2) {
+                d = $2
+            } else if (substr($1, 1, 2) == "||") {
+                d = substr($1, 3)
+                sub(/\^.*$/, "", d)
+                sub(/\/.*$/, "", d)
+            } else if (NF == 1 && index($1, ".") > 0 && $1 !~ /[:\/\*]/) {
+                d = $1
+            }
+            if (d != "") {
+                d = tolower(d)
+                if (d != "localhost" && d != "localhost.localdomain" && d != "local" && d != "0.0.0.0" && d != "broadcasthost" && d !~ /^#/ && d ~ /^[a-z0-9.-]+\.[a-z][a-z]+$/) {
+                    print d
+                }
+            }
+        }
+    '
+}
+
+build_hosts_from_domains() {
+    in_domains="$1"
+    out_hosts="$2"
+    wh_clean="$DATA_DIR/wl_clean.tmp"
+    : > "$wh_clean"
+    if [ -f "$WHITELIST_FILE" ]; then
+        sed 's/#.*//g' "$WHITELIST_FILE" | tr -d '\r' | run_awk 'NF>0 {print tolower($1)}' > "$wh_clean"
+    fi
+
+    {
+        echo "# ZeroLag Shield Hosts - Updated $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "127.0.0.1 localhost"
+        echo "::1 ip6-localhost"
+        echo "::1 localhost"
+        sort -u "$in_domains" | run_awk '
+            NR == FNR { wl[$1] = 1; next }
+            !($1 in wl) { print "0.0.0.0 " $1 }
+        ' "$wh_clean" -
+    } > "$out_hosts"
+    rm -f "$wh_clean"
+}
+
 build_hosts_offline() {
     TMP_RAW="$DATA_DIR/hosts.raw.tmp"
     TMP_OUT="$DATA_DIR/hosts.new.tmp"
     : > "$TMP_RAW"
-
-    if [ -f "$BLACKLIST_FILE" ]; then
-        sed 's/#.*//g' "$BLACKLIST_FILE" | tr -d '\r' | awk 'NF>0 {print $1}' >> "$TMP_RAW"
-    fi
-
-    {
-        echo "# ZeroLag Shield Hosts (Generated $(date '+%Y-%m-%d %H:%M'))"
-        echo "127.0.0.1 localhost"
-        echo "::1 ip6-localhost"
-        echo "::1 localhost"
-        if [ -f "$WHITELIST_FILE" ]; then
-            WH_CLEAN="$DATA_DIR/wl.tmp"
-            sed 's/#.*//g' "$WHITELIST_FILE" | tr -d '\r' | awk 'NF>0 {print $1}' > "$WH_CLEAN"
-            sort -u "$TMP_RAW" | grep -Fvx -f "$WH_CLEAN" | awk 'NF>0 {print "0.0.0.0 " $1}'
-            rm -f "$WH_CLEAN"
-        else
-            sort -u "$TMP_RAW" | awk 'NF>0 {print "0.0.0.0 " $1}'
-        fi
-    } > "$TMP_OUT"
-
+    [ -f "$BLACKLIST_FILE" ] && extract_domains "$BLACKLIST_FILE" >> "$TMP_RAW"
+    build_hosts_from_domains "$TMP_RAW" "$TMP_OUT"
     mv "$TMP_OUT" "$HOSTS_FILE"
     rm -f "$TMP_RAW"
     chmod 0644 "$HOSTS_FILE"
@@ -220,7 +261,7 @@ add_domain_live() {
         grep -Fxq "$domain" "$WHITELIST_FILE" 2>/dev/null || echo "$domain" >> "$WHITELIST_FILE"
         if [ -f "$HOSTS_FILE" ]; then
             TMP_H="$DATA_DIR/hosts.wl.tmp"
-            grep -Fvx "0.0.0.0 $domain" "$HOSTS_FILE" > "$TMP_H" && mv "$TMP_H" "$HOSTS_FILE"
+            run_awk -v d="$domain" '$2 != d { print }' "$HOSTS_FILE" > "$TMP_H" && mv "$TMP_H" "$HOSTS_FILE"
             chmod 0644 "$HOSTS_FILE"
             chcon u:object_r:system_file:s0 "$HOSTS_FILE" 2>/dev/null || true
         fi
@@ -276,7 +317,6 @@ bypass_preset() {
 }
 
 list_apps() {
-    # Output lines: pkg|bypassed(0 or 1)
     pm list packages -3 2>/dev/null | sed 's/^package://' | sort | while IFS= read -r pkg; do
         [ -z "$pkg" ] && continue
         if grep -Fxq "$pkg" "$BYPASS_APPS_FILE" 2>/dev/null; then
@@ -302,26 +342,20 @@ update_hosts() {
             [ -z "$url" ] && continue
             echo "Fetching: $url"
             dl="$TMP_DIR/src_${fetched}.txt"
+            parsed="$TMP_DIR/parsed_${fetched}.txt"
             if fetch_url "$url" "$dl"; then
-                tr -d '\r' < "$dl" | awk '
-                    /^[[:space:]]*#/ { next }
-                    /^[[:space:]]*$/ { next }
-                    ($1 == "0.0.0.0" || $1 == "127.0.0.1") && NF >= 2 {
-                        d = $2
-                        if (d != "localhost" && d != "localhost.localdomain" && d != "local" && d != "0.0.0.0" && d !~ /^#/) print tolower(d)
-                    }
-                ' >> "$TMP_DOMAINS"
+                extract_domains "$dl" > "$parsed"
+                cnt="$(wc -l < "$parsed" | tr -d ' ')"
+                cat "$parsed" >> "$TMP_DOMAINS"
                 fetched=$((fetched + 1))
-                echo "OK: $url"
+                echo "OK: $cnt domains parsed."
             else
                 echo "WARN: Failed to fetch $url"
             fi
         done < "$SOURCES_FILE"
     fi
 
-    if [ -f "$BLACKLIST_FILE" ]; then
-        sed 's/#.*//g' "$BLACKLIST_FILE" | tr -d '\r' | awk 'NF>0 {print tolower($1)}' >> "$TMP_DOMAINS"
-    fi
+    [ -f "$BLACKLIST_FILE" ] && extract_domains "$BLACKLIST_FILE" >> "$TMP_DOMAINS"
 
     if [ ! -s "$TMP_DOMAINS" ]; then
         echo "ERROR: No domains collected; keeping existing hosts."
@@ -329,24 +363,8 @@ update_hosts() {
         return 1
     fi
 
-    WH_CLEAN="$TMP_DIR/wl.txt"
-    : > "$WH_CLEAN"
-    if [ -f "$WHITELIST_FILE" ]; then
-        sed 's/#.*//g' "$WHITELIST_FILE" | tr -d '\r' | awk 'NF>0 {print tolower($1)}' > "$WH_CLEAN"
-    fi
-
     TMP_FINAL="$TMP_DIR/hosts.final"
-    {
-        echo "# ZeroLag Shield Hosts - Updated $(date '+%Y-%m-%d %H:%M:%S')"
-        echo "127.0.0.1 localhost"
-        echo "::1 ip6-localhost"
-        echo "::1 localhost"
-        if [ -s "$WH_CLEAN" ]; then
-            sort -u "$TMP_DOMAINS" | grep -Fvx -f "$WH_CLEAN" | awk '{print "0.0.0.0 " $1}'
-        else
-            sort -u "$TMP_DOMAINS" | awk '{print "0.0.0.0 " $1}'
-        fi
-    } > "$TMP_FINAL"
+    build_hosts_from_domains "$TMP_DOMAINS" "$TMP_FINAL"
 
     mv "$TMP_FINAL" "$HOSTS_FILE"
     chmod 0644 "$HOSTS_FILE"
@@ -362,7 +380,7 @@ update_hosts() {
     rm -rf "$TMP_DIR"
     mount_hosts
     COUNT="$(grep -c '^0\.0\.0\.0 ' "$HOSTS_FILE" 2>/dev/null || echo 0)"
-    echo "Update complete! Total blocked domains: $COUNT"
+    echo "Done! Total unique blocked domains: $COUNT"
     log "Hosts updated: $COUNT domains."
 }
 
@@ -378,7 +396,7 @@ set_config() {
 
 print_status() {
     COUNT="$(grep -c '^0\.0\.0\.0 ' "$HOSTS_FILE" 2>/dev/null || echo 0)"
-    BYPASS_COUNT="$(sed 's/#.*//g' "$BYPASS_APPS_FILE" 2>/dev/null | awk 'NF>0' | wc -l | tr -d ' ')"
+    BYPASS_COUNT="$(sed 's/#.*//g' "$BYPASS_APPS_FILE" 2>/dev/null | run_awk 'NF>0' | wc -l | tr -d ' ')"
     MOUNTED=0
     grep -q "zerolag_shield/hosts" /proc/mounts 2>/dev/null && MOUNTED=1
     cat <<EOF

@@ -4,14 +4,18 @@ SKIPUNZIP=0
 DATA_DIR="/data/adb/zerolag_shield"
 
 ui_print "========================================="
-ui_print "  ZeroLag Shield v1.1.0"
-ui_print "  All-in-One Ad & Per-App Bypass Module"
+ui_print "  ZeroLag Shield v1.1.1"
+ui_print "  Universal Parser + Per-App Bypass"
 ui_print "========================================="
 
 mkdir -p "$DATA_DIR"
 
 [ ! -f "$DATA_DIR/config.sh" ] && cp "$MODPATH/defaults/config.sh" "$DATA_DIR/config.sh"
-[ ! -f "$DATA_DIR/sources.txt" ] && cp "$MODPATH/defaults/sources.txt" "$DATA_DIR/sources.txt"
+# Auto-migrate deprecated legacy hagezi hosts URL to live 2026 sources
+if [ ! -f "$DATA_DIR/sources.txt" ] || grep -q "hosts/light.txt" "$DATA_DIR/sources.txt" 2>/dev/null; then
+    cp "$MODPATH/defaults/sources.txt" "$DATA_DIR/sources.txt"
+    ui_print "- Updated blocklist sources to live 2026 URLs."
+fi
 [ ! -f "$DATA_DIR/blacklist.txt" ] && cp "$MODPATH/defaults/blacklist.txt" "$DATA_DIR/blacklist.txt"
 [ ! -f "$DATA_DIR/whitelist.txt" ] && cp "$MODPATH/defaults/whitelist.txt" "$DATA_DIR/whitelist.txt"
 [ ! -f "$DATA_DIR/bypass_apps.txt" ] && cp "$MODPATH/defaults/bypass_apps.txt" "$DATA_DIR/bypass_apps.txt"
@@ -28,6 +32,5 @@ if [ ! -f "$DATA_DIR/hosts" ]; then
     sh "$MODPATH/scripts/shield.sh" seed
 fi
 
-ui_print "- Persistent config: $DATA_DIR"
-ui_print "- WebUI v1.1.0 ready (Per-App Gaming & Banking Bypass)!"
+ui_print "- Ready! Open WebUI and tap Update Blocklists."
 ui_print "========================================="

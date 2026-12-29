@@ -3,19 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>ZeroLag Shield v1.1.0</title>
+<title>ZeroLag Shield v1.1.1</title>
 <style>
   :root {
     --bg: #f2f5f9;
-    --glass: rgba(255, 255, 255, 0.74);
-    --glass-border: rgba(255, 255, 255, 0.92);
+    --glass: rgba(255, 255, 255, 0.76);
+    --glass-border: rgba(255, 255, 255, 0.94);
     --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
     --text: #0f172a;
     --muted: #475569;
     --accent: #007aff;
     --ok: #16a34a;
     --danger: #dc2626;
-    --input-bg: rgba(255, 255, 255, 0.88);
+    --input-bg: rgba(255, 255, 255, 0.9);
   }
   [data-theme="dark"] {
     --bg: #0b1120;
@@ -40,34 +40,35 @@
   }
   .container { max-width: 540px; margin: 0 auto; }
   .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-  .title-wrap h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+  .title-wrap h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.3px; }
   .title-wrap span { font-size: 12px; color: var(--muted); }
   .icon-btn {
     background: var(--glass); backdrop-filter: blur(18px) saturate(160%);
     -webkit-backdrop-filter: blur(18px) saturate(160%);
     border: 1px solid var(--glass-border); color: var(--text);
     border-radius: 14px; padding: 9px 13px; font-size: 13px; font-weight: 600;
-    cursor: pointer; box-shadow: var(--shadow);
+    cursor: pointer; box-shadow: var(--shadow); flex-shrink: 0;
   }
   .card {
     background: var(--glass); backdrop-filter: blur(22px) saturate(180%);
     -webkit-backdrop-filter: blur(22px) saturate(180%);
     border: 1px solid var(--glass-border); border-radius: 22px;
     padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow);
+    overflow: hidden;
   }
   .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .stat-box { background: var(--input-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 12px; }
+  .stat-box { background: var(--input-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 12px; min-width: 0; }
   .stat-val { font-size: 21px; font-weight: 800; direction: ltr; text-align: right; }
   .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-top: 6px; }
   .badge.ok { background: rgba(22, 163, 74, 0.16); color: var(--ok); }
   .badge.off { background: rgba(220, 38, 38, 0.15); color: var(--danger); }
 
-  .section-title { font-size: 14px; font-weight: 700; margin: 0 0 10px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
-  .row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--glass-border); }
+  .section-title { font-size: 14px; font-weight: 700; margin: 0 0 10px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--glass-border); gap: 8px; }
   .row:last-child { border-bottom: none; padding-bottom: 2px; }
-  .row-info { padding-left: 10px; min-width: 0; }
-  .row-title { font-size: 14px; font-weight: 700; word-break: break-all; }
+  .row-info { min-width: 0; flex: 1; }
+  .row-title { font-size: 14px; font-weight: 700; word-break: break-word; }
   .row-desc { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
 
   .switch { position: relative; width: 46px; height: 26px; flex-shrink: 0; }
@@ -83,19 +84,19 @@
   .pill { flex: 1; min-width: 90px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; text-align: center; }
   .pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
-  .input-row { display: flex; gap: 8px; margin-top: 8px; }
-  input[type="text"] { flex: 1; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text); font-size: 13px; direction: ltr; }
-  .btn-sm { padding: 10px 14px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; }
-  .apps-list { max-height: 260px; overflow-y: auto; margin-top: 10px; padding-left: 4px; }
-  .app-pkg { font-size: 12.5px; font-weight: 700; direction: ltr; text-align: left; }
-  pre#log { margin: 10px 0 0; padding: 10px; border-radius: 12px; background: rgba(15, 23, 42, 0.88); color: #e2e8f0; font-size: 11px; direction: ltr; text-align: left; max-height: 140px; overflow-y: auto; white-space: pre-wrap; display: none; }
+  .input-row { display: flex; gap: 8px; margin-top: 8px; width: 100%; align-items: center; }
+  input[type="text"] { flex: 1; min-width: 0; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text); font-size: 13px; direction: ltr; }
+  .btn-sm { padding: 10px 12px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; flex-shrink: 0; white-space: nowrap; }
+  .apps-list { max-height: 260px; overflow-y: auto; margin-top: 10px; }
+  .app-pkg { font-size: 12.5px; font-weight: 700; direction: ltr; text-align: left; word-break: break-all; }
+  pre#log { margin: 10px 0 0; padding: 10px; border-radius: 12px; background: rgba(15, 23, 42, 0.88); color: #e2e8f0; font-size: 11px; direction: ltr; text-align: left; max-height: 150px; overflow-y: auto; white-space: pre-wrap; display: none; }
 </style>
 </head>
 <body>
 <div class="container">
   <div class="header">
     <div class="title-wrap">
-      <h1>ZeroLag Shield v1.1.0</h1>
+      <h1>ZeroLag Shield v1.1.1</h1>
       <span>KernelSU / Magisk All-in-One • Zero VPN</span>
     </div>
     <button class="icon-btn" id="themeBtn" onclick="toggleTheme()">🌙 ليلي</button>
@@ -114,7 +115,7 @@
         <span class="badge ok" id="lastUpdate">—</span>
       </div>
     </div>
-    <button class="btn-primary" id="updateBtn" onclick="runUpdate()">تحديث قوائم الحجب الآن (StevenBlack + Hagezi + OISD)</button>
+    <button class="btn-primary" id="updateBtn" onclick="runUpdate()">تحديث قوائم الحجب الآن (StevenBlack + HaGeZi Pro + OISD)</button>
     <pre id="log"></pre>
   </div>
 
@@ -229,8 +230,8 @@
 
   function renderStatus(jsonStr) {
     const s = JSON.parse(jsonStr);
-    document.getElementById("domainCount").textContent = Number(s.domains).toLocaleString();
-    document.getElementById("bypassCount").textContent = Number(s.bypass_count || 0).toLocaleString();
+    document.getElementById("domainCount").textContent = Number(s.domains).toLocaleString("en-US");
+    document.getElementById("bypassCount").textContent = Number(s.bypass_count || 0).toLocaleString("en-US");
     document.getElementById("lastUpdate").textContent = s.last_update;
     const mb = document.getElementById("mountBadge");
     mb.textContent = s.mounted ? "Hosts نشط (0ms)" : "غير مفعّل";
@@ -327,14 +328,14 @@
     const btn = document.getElementById("updateBtn");
     btn.disabled = true;
     btn.textContent = "جاري تحميل ودمج القوائم...";
-    showLog("Downloading blocklists...");
+    showLog("Downloading blocklists (StevenBlack + HaGeZi Pro + OISD)...");
     try {
       const out = await execCmd(`sh ${SH} update`);
       showLog(out);
       await loadStatus();
     } catch (e) { showLog("Error: " + e.message); }
     btn.disabled = false;
-    btn.textContent = "تحديث قوائم الحجب الآن (StevenBlack + Hagezi + OISD)";
+    btn.textContent = "تحديث قوائم الحجب الآن (StevenBlack + HaGeZi Pro + OISD)";
   }
 
   async function addDomain(listType) {
