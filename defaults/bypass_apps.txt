@@ -1,0 +1,2 @@
+# ZeroLag Shield Per-App Bypass (1 Android package name per line)
+# Apps listed here completely bypass ForceDNS, DoH block, and QUIC block (UID RETURN)

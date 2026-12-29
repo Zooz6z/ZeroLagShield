@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# ZeroLag Shield Core Engine (Hosts + Anti-Bypass iptables + HyperOS Shield)
+# ZeroLag Shield v1.1.0 Core Engine (Hosts + Anti-Bypass iptables + Per-App UID Bypass + HyperOS Shield)
 
 MODDIR="${0%/*}/.."
 DATA_DIR="/data/adb/zerolag_shield"
@@ -7,11 +7,13 @@ CONFIG_FILE="$DATA_DIR/config.sh"
 HOSTS_FILE="$DATA_DIR/hosts"
 WHITELIST_FILE="$DATA_DIR/whitelist.txt"
 BLACKLIST_FILE="$DATA_DIR/blacklist.txt"
+BYPASS_APPS_FILE="$DATA_DIR/bypass_apps.txt"
 SOURCES_FILE="$DATA_DIR/sources.txt"
 DOH_FILE="$DATA_DIR/doh_ips.txt"
 LOG_FILE="$DATA_DIR/shield.log"
 
 [ -f "$CONFIG_FILE" ] && . "$CONFIG_FILE"
+[ ! -f "$BYPASS_APPS_FILE" ] && : > "$BYPASS_APPS_FILE"
 
 log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
@@ -29,11 +31,23 @@ find_busybox() {
 
 BB="$(find_busybox)"
 
+get_pkg_uid() {
+    pkg="$1"
+    uid=""
+    if [ -r /data/system/packages.list ]; then
+        uid="$(awk -v p="$pkg" '$1 == p { print $2; exit }' /data/system/packages.list 2>/dev/null)"
+    fi
+    if [ -z "$uid" ] && command -v dumpsys >/dev/null 2>&1; then
+        uid="$(dumpsys package "$pkg" 2>/dev/null | awk '/userId=/ { sub(/.*userId=/, ""); sub(/[^0-9].*/, ""); print; exit }')"
+    fi
+    echo "$uid"
+}
+
 fetch_url() {
     url="$1"
     out="$2"
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --connect-timeout 15 --max-time 60 -A "ZeroLagShield/1.0" "$url" -o "$out" && return 0
+        curl -fsSL --connect-timeout 15 --max-time 60 -A "ZeroLagShield/1.1" "$url" -o "$out" && return 0
     fi
     if [ -n "$BB" ]; then
         "$BB" wget -q -T 30 -O "$out" "$url" && return 0
@@ -76,13 +90,31 @@ flush_iptables() {
     log "Flushed ZLS iptables chains."
 }
 
+collect_bypass_uids() {
+    [ ! -f "$BYPASS_APPS_FILE" ] && return 0
+    while IFS= read -r pkg; do
+        pkg="$(echo "$pkg" | sed 's/#.*//g' | tr -d ' \t\r')"
+        [ -z "$pkg" ] && continue
+        uid="$(get_pkg_uid "$pkg")"
+        case "$uid" in
+            ''|*[!0-9]*) continue ;;
+            *) echo "$uid" ;;
+        esac
+    done < "$BYPASS_APPS_FILE" | sort -u
+}
+
 apply_iptables() {
     flush_iptables
+    BYPASS_UIDS="$(collect_bypass_uids)"
 
     # 1. ForceDNS (Redirect hardcoded port 53 traffic to chosen upstream DNS)
     if [ "$ENABLE_FORCEDNS" = "1" ] && [ -n "$DNS_UPSTREAM_V4" ]; then
         if command -v iptables >/dev/null 2>&1; then
             iptables -t nat -N ZLS_DNS 2>/dev/null || iptables -t nat -F ZLS_DNS
+            iptables -t nat -A ZLS_DNS -m owner --uid-owner 0 -j RETURN
+            for uid in $BYPASS_UIDS; do
+                iptables -t nat -A ZLS_DNS -m owner --uid-owner "$uid" -j RETURN 2>/dev/null || true
+            done
             iptables -t nat -A ZLS_DNS -d 127.0.0.0/8 -j RETURN
             iptables -t nat -A ZLS_DNS -d 192.168.0.0/16 -j RETURN
             iptables -t nat -A ZLS_DNS -d 10.0.0.0/8 -j RETURN
@@ -98,6 +130,9 @@ apply_iptables() {
         if command -v iptables >/dev/null 2>&1; then
             iptables -N ZLS_FILTER 2>/dev/null || iptables -F ZLS_FILTER
             iptables -A ZLS_FILTER -m owner --uid-owner 0 -j RETURN
+            for uid in $BYPASS_UIDS; do
+                iptables -A ZLS_FILTER -m owner --uid-owner "$uid" -j RETURN 2>/dev/null || true
+            done
 
             if [ "$ENABLE_DOH_BLOCK" = "1" ] && [ -f "$DOH_FILE" ]; then
                 while IFS= read -r ip; do
@@ -123,6 +158,9 @@ apply_iptables() {
         if command -v ip6tables >/dev/null 2>&1 && [ "$ENABLE_QUIC_BLOCK" = "1" ]; then
             ip6tables -N ZLS_FILTER 2>/dev/null || ip6tables -F ZLS_FILTER
             ip6tables -A ZLS_FILTER -m owner --uid-owner 0 -j RETURN
+            for uid in $BYPASS_UIDS; do
+                ip6tables -A ZLS_FILTER -m owner --uid-owner "$uid" -j RETURN 2>/dev/null || true
+            done
             ip6tables -A ZLS_FILTER -p udp --dport 443 -j DROP
             ip6tables -I OUTPUT 1 -j ZLS_FILTER
             log "QUIC (UDP 443) IPv6 block applied."
@@ -186,15 +224,67 @@ add_domain_live() {
             chmod 0644 "$HOSTS_FILE"
             chcon u:object_r:system_file:s0 "$HOSTS_FILE" 2>/dev/null || true
         fi
-        echo "Whitelisted $domain live (existing lists preserved)."
+        echo "Whitelisted $domain live."
     else
         grep -Fxq "$domain" "$BLACKLIST_FILE" 2>/dev/null || echo "$domain" >> "$BLACKLIST_FILE"
         if [ -f "$HOSTS_FILE" ] && ! grep -Fxq "0.0.0.0 $domain" "$HOSTS_FILE"; then
             echo "0.0.0.0 $domain" >> "$HOSTS_FILE"
         fi
-        echo "Blacklisted $domain live (existing lists preserved)."
+        echo "Blacklisted $domain live."
     fi
     mount_hosts
+}
+
+bypass_app() {
+    action="$1"
+    pkg="$(echo "$2" | tr -cd 'a-zA-Z0-9._-')"
+    [ -z "$pkg" ] && { echo "Invalid package"; return 1; }
+
+    if [ "$action" = "add" ]; then
+        grep -Fxq "$pkg" "$BYPASS_APPS_FILE" 2>/dev/null || echo "$pkg" >> "$BYPASS_APPS_FILE"
+        apply_iptables
+        echo "Bypassed app: $pkg"
+    else
+        TMP_B="$DATA_DIR/bypass.tmp"
+        grep -Fvx "$pkg" "$BYPASS_APPS_FILE" 2>/dev/null > "$TMP_B" || : > "$TMP_B"
+        mv "$TMP_B" "$BYPASS_APPS_FILE"
+        apply_iptables
+        echo "Removed bypass for: $pkg"
+    fi
+}
+
+bypass_preset() {
+    preset="$1"
+    if [ "$preset" = "gaming" ]; then
+        CANDIDATES="jp.konami.pesam com.tencent.ig com.pubg.krmobile com.activision.callofduty.shooter com.dts.freefireth com.dts.freefiremax com.ea.gp.fifamobile com.supercell.clashofclans com.supercell.brawlstars com.riotgames.league.wildrift com.mobile.legends"
+    else
+        CANDIDATES="com.egyptianbanks.instapay com.telda.app com.fawry.myfawry com.vodafone.vodafonecash com.orange.cash com.etisalat.ecash com.cib.cibmobilebanking com.nbe.alahlymobile com.banquemisr.bmwallet com.valu.app com.klivvr.app"
+    fi
+
+    added=0
+    for pkg in $CANDIDATES; do
+        uid="$(get_pkg_uid "$pkg")"
+        if [ -n "$uid" ]; then
+            if ! grep -Fxq "$pkg" "$BYPASS_APPS_FILE" 2>/dev/null; then
+                echo "$pkg" >> "$BYPASS_APPS_FILE"
+                added=$((added + 1))
+            fi
+        fi
+    done
+    apply_iptables
+    echo "Preset ($preset) applied. Newly bypassed installed apps: $added"
+}
+
+list_apps() {
+    # Output lines: pkg|bypassed(0 or 1)
+    pm list packages -3 2>/dev/null | sed 's/^package://' | sort | while IFS= read -r pkg; do
+        [ -z "$pkg" ] && continue
+        if grep -Fxq "$pkg" "$BYPASS_APPS_FILE" 2>/dev/null; then
+            echo "${pkg}|1"
+        else
+            echo "${pkg}|0"
+        fi
+    done
 }
 
 update_hosts() {
@@ -288,11 +378,13 @@ set_config() {
 
 print_status() {
     COUNT="$(grep -c '^0\.0\.0\.0 ' "$HOSTS_FILE" 2>/dev/null || echo 0)"
+    BYPASS_COUNT="$(sed 's/#.*//g' "$BYPASS_APPS_FILE" 2>/dev/null | awk 'NF>0' | wc -l | tr -d ' ')"
     MOUNTED=0
     grep -q "zerolag_shield/hosts" /proc/mounts 2>/dev/null && MOUNTED=1
     cat <<EOF
 {
   "domains": $COUNT,
+  "bypass_count": ${BYPASS_COUNT:-0},
   "mounted": $MOUNTED,
   "enable_hosts": ${ENABLE_HOSTS:-1},
   "enable_forcedns": ${ENABLE_FORCEDNS:-1},
@@ -306,28 +398,20 @@ EOF
 }
 
 case "$1" in
-    mount)
-        mount_hosts
-        ;;
-    unmount)
-        unmount_hosts
-        ;;
+    mount) mount_hosts ;;
+    unmount) unmount_hosts ;;
     apply)
         [ "$ENABLE_HOSTS" = "1" ] && mount_hosts || unmount_hosts
         apply_iptables
         ;;
-    flush)
-        flush_iptables
-        ;;
-    update)
-        update_hosts
-        ;;
-    seed)
-        build_hosts_offline
-        ;;
-    add)
-        add_domain_live "$2" "$3"
-        ;;
+    flush) flush_iptables ;;
+    update) update_hosts ;;
+    seed) build_hosts_offline ;;
+    add) add_domain_live "$2" "$3" ;;
+    bypass_add) bypass_app add "$2" ;;
+    bypass_del) bypass_app del "$2" ;;
+    bypass_preset) bypass_preset "$2" ;;
+    list_apps) list_apps ;;
     set)
         set_config "$2" "$3"
         . "$CONFIG_FILE"
@@ -339,11 +423,9 @@ case "$1" in
         fi
         print_status
         ;;
-    status)
-        print_status
-        ;;
+    status) print_status ;;
     *)
-        echo "Usage: $0 {mount|unmount|apply|flush|update|seed|add <whitelist|blacklist> <domain>|set <KEY> <VAL>|status}"
+        echo "Usage: $0 {mount|unmount|apply|flush|update|seed|add|bypass_add|bypass_del|bypass_preset|list_apps|set|status}"
         exit 1
         ;;
 esac

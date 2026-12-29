@@ -4,8 +4,8 @@ SKIPUNZIP=0
 DATA_DIR="/data/adb/zerolag_shield"
 
 ui_print "========================================="
-ui_print "  ZeroLag Shield v1.0.0"
-ui_print "  All-in-One Ad & Anti-Bypass Module"
+ui_print "  ZeroLag Shield v1.1.0"
+ui_print "  All-in-One Ad & Per-App Bypass Module"
 ui_print "========================================="
 
 mkdir -p "$DATA_DIR"
@@ -14,6 +14,7 @@ mkdir -p "$DATA_DIR"
 [ ! -f "$DATA_DIR/sources.txt" ] && cp "$MODPATH/defaults/sources.txt" "$DATA_DIR/sources.txt"
 [ ! -f "$DATA_DIR/blacklist.txt" ] && cp "$MODPATH/defaults/blacklist.txt" "$DATA_DIR/blacklist.txt"
 [ ! -f "$DATA_DIR/whitelist.txt" ] && cp "$MODPATH/defaults/whitelist.txt" "$DATA_DIR/whitelist.txt"
+[ ! -f "$DATA_DIR/bypass_apps.txt" ] && cp "$MODPATH/defaults/bypass_apps.txt" "$DATA_DIR/bypass_apps.txt"
 [ ! -f "$DATA_DIR/doh_ips.txt" ] && cp "$MODPATH/defaults/doh_ips.txt" "$DATA_DIR/doh_ips.txt"
 
 chmod 0755 "$MODPATH/scripts/shield.sh"
@@ -28,9 +29,5 @@ if [ ! -f "$DATA_DIR/hosts" ]; then
 fi
 
 ui_print "- Persistent config: $DATA_DIR"
-ui_print "- WebUI ready inside KernelSU / MMRL!"
-ui_print ""
-ui_print "[!] KernelSU Tip: Disable 'Umount modules' for"
-ui_print "    Brave / Chrome / Android System WebView"
-ui_print "    so browsers use the systemless hosts file."
+ui_print "- WebUI v1.1.0 ready (Per-App Gaming & Banking Bypass)!"
 ui_print "========================================="

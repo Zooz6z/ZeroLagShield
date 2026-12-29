@@ -1,7 +1,4 @@
 #!/sbin/sh
-#################
-# Initialization
-#################
 umask 022
 ui_print() { echo "$1"; }
 OUTFD=$2

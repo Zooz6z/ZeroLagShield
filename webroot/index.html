@@ -3,23 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>ZeroLag Shield</title>
+<title>ZeroLag Shield v1.1.0</title>
 <style>
   :root {
     --bg: #f2f5f9;
-    --glass: rgba(255, 255, 255, 0.72);
-    --glass-border: rgba(255, 255, 255, 0.9);
+    --glass: rgba(255, 255, 255, 0.74);
+    --glass-border: rgba(255, 255, 255, 0.92);
     --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
     --text: #0f172a;
     --muted: #475569;
     --accent: #007aff;
     --ok: #16a34a;
     --danger: #dc2626;
-    --input-bg: rgba(255, 255, 255, 0.85);
+    --input-bg: rgba(255, 255, 255, 0.88);
   }
   [data-theme="dark"] {
     --bg: #0b1120;
-    --glass: rgba(30, 41, 59, 0.65);
+    --glass: rgba(30, 41, 59, 0.68);
     --glass-border: rgba(148, 163, 184, 0.22);
     --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     --text: #f8fafc;
@@ -27,82 +27,67 @@
     --accent: #38bdf8;
     --ok: #22c55e;
     --danger: #ef4444;
-    --input-bg: rgba(15, 23, 42, 0.75);
+    --input-bg: rgba(15, 23, 42, 0.78);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
-    margin: 0;
-    padding: 18px 14px 40px;
+    margin: 0; padding: 18px 14px 44px;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
     background: radial-gradient(circle at 15% 10%, rgba(0, 122, 255, 0.14), transparent 45%),
                 radial-gradient(circle at 85% 90%, rgba(22, 163, 74, 0.12), transparent 45%),
                 var(--bg);
-    color: var(--text);
-    min-height: 100vh;
+    color: var(--text); min-height: 100vh;
   }
   .container { max-width: 540px; margin: 0 auto; }
   .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
   .title-wrap h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
   .title-wrap span { font-size: 12px; color: var(--muted); }
   .icon-btn {
-    background: var(--glass);
-    backdrop-filter: blur(18px) saturate(160%);
+    background: var(--glass); backdrop-filter: blur(18px) saturate(160%);
     -webkit-backdrop-filter: blur(18px) saturate(160%);
-    border: 1px solid var(--glass-border);
-    color: var(--text);
-    border-radius: 14px;
-    padding: 9px 13px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    box-shadow: var(--shadow);
+    border: 1px solid var(--glass-border); color: var(--text);
+    border-radius: 14px; padding: 9px 13px; font-size: 13px; font-weight: 600;
+    cursor: pointer; box-shadow: var(--shadow);
   }
   .card {
-    background: var(--glass);
-    backdrop-filter: blur(22px) saturate(180%);
+    background: var(--glass); backdrop-filter: blur(22px) saturate(180%);
     -webkit-backdrop-filter: blur(22px) saturate(180%);
-    border: 1px solid var(--glass-border);
-    border-radius: 22px;
-    padding: 16px;
-    margin-bottom: 14px;
-    box-shadow: var(--shadow);
+    border: 1px solid var(--glass-border); border-radius: 22px;
+    padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow);
   }
   .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .stat-box {
-    background: var(--input-bg);
-    border: 1px solid var(--glass-border);
-    border-radius: 16px;
-    padding: 12px;
-  }
-  .stat-val { font-size: 22px; font-weight: 800; direction: ltr; text-align: right; }
+  .stat-box { background: var(--input-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 12px; }
+  .stat-val { font-size: 21px; font-weight: 800; direction: ltr; text-align: right; }
   .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-top: 6px; }
   .badge.ok { background: rgba(22, 163, 74, 0.16); color: var(--ok); }
   .badge.off { background: rgba(220, 38, 38, 0.15); color: var(--danger); }
 
-  .section-title { font-size: 14px; font-weight: 700; margin: 0 0 10px; color: var(--muted); }
-  .row { display: flex; align-items: center; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid var(--glass-border); }
+  .section-title { font-size: 14px; font-weight: 700; margin: 0 0 10px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--glass-border); }
   .row:last-child { border-bottom: none; padding-bottom: 2px; }
-  .row-info { padding-left: 10px; }
-  .row-title { font-size: 14px; font-weight: 700; }
+  .row-info { padding-left: 10px; min-width: 0; }
+  .row-title { font-size: 14px; font-weight: 700; word-break: break-all; }
   .row-desc { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
 
-  .switch { position: relative; width: 48px; height: 28px; flex-shrink: 0; }
+  .switch { position: relative; width: 46px; height: 26px; flex-shrink: 0; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .slider { position: absolute; inset: 0; cursor: pointer; background: rgba(148, 163, 184, 0.45); border-radius: 999px; transition: 0.25s; }
-  .slider:before { content: ""; position: absolute; height: 22px; width: 22px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.25s; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+  .slider:before { content: ""; position: absolute; height: 20px; width: 20px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.25s; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
   input:checked + .slider { background: var(--accent); }
   input:checked + .slider:before { transform: translateX(20px); }
 
-  .btn-primary { width: 100%; border: none; border-radius: 15px; padding: 13px; font-size: 14px; font-weight: 700; background: var(--accent); color: #fff; cursor: pointer; margin-top: 6px; }
+  .btn-primary { width: 100%; border: none; border-radius: 15px; padding: 13px; font-size: 14px; font-weight: 700; background: var(--accent); color: #fff; cursor: pointer; margin-top: 8px; }
   .btn-primary:disabled { opacity: 0.6; }
-  .dns-pills { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-  .pill { flex: 1; min-width: 90px; padding: 9px; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; text-align: center; }
+  .dns-pills, .preset-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .pill { flex: 1; min-width: 90px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; text-align: center; }
   .pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
   .input-row { display: flex; gap: 8px; margin-top: 8px; }
   input[type="text"] { flex: 1; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text); font-size: 13px; direction: ltr; }
   .btn-sm { padding: 10px 14px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; }
+  .apps-list { max-height: 260px; overflow-y: auto; margin-top: 10px; padding-left: 4px; }
+  .app-pkg { font-size: 12.5px; font-weight: 700; direction: ltr; text-align: left; }
   pre#log { margin: 10px 0 0; padding: 10px; border-radius: 12px; background: rgba(15, 23, 42, 0.88); color: #e2e8f0; font-size: 11px; direction: ltr; text-align: left; max-height: 140px; overflow-y: auto; white-space: pre-wrap; display: none; }
 </style>
 </head>
@@ -110,7 +95,7 @@
 <div class="container">
   <div class="header">
     <div class="title-wrap">
-      <h1>ZeroLag Shield</h1>
+      <h1>ZeroLag Shield v1.1.0</h1>
       <span>KernelSU / Magisk All-in-One • Zero VPN</span>
     </div>
     <button class="icon-btn" id="themeBtn" onclick="toggleTheme()">🌙 ليلي</button>
@@ -124,13 +109,31 @@
         <span class="badge ok" id="mountBadge">جاري الفحص...</span>
       </div>
       <div class="stat-box">
-        <div class="stat-val" id="dnsVal" style="font-size:17px;">1.1.1.1</div>
-        <div class="stat-lbl">آخر تحديث للقوائم</div>
+        <div class="stat-val" id="bypassCount">0</div>
+        <div class="stat-lbl">تطبيقات مستثناة (Bypass)</div>
         <span class="badge ok" id="lastUpdate">—</span>
       </div>
     </div>
     <button class="btn-primary" id="updateBtn" onclick="runUpdate()">تحديث قوائم الحجب الآن (StevenBlack + Hagezi + OISD)</button>
     <pre id="log"></pre>
+  </div>
+
+  <div class="card">
+    <div class="section-title">
+      <span>استثناء التطبيقات والألعاب (Per-App Bypass)</span>
+      <button class="btn-sm" onclick="loadApps()">تحديث القائمة</button>
+    </div>
+    <div class="row-desc" style="margin-bottom:8px;">أي تطبيق تفعّل له الاستثناء هنا بيتخطى قواعد ForceDNS وDoH وQUIC فوراً (مثالي لـ eFootball والبنوك أو أي تطبيق محتاج تسمح له).</div>
+    <div class="preset-row">
+      <button class="pill" onclick="applyPreset('gaming')">🎮 استثناء الألعاب المثبتة</button>
+      <button class="pill" onclick="applyPreset('banking')">🏦 استثناء البنوك المثبتة</button>
+    </div>
+    <div class="input-row">
+      <input type="text" id="appSearch" placeholder="ابحث باسم الحزمة (مثلاً konami أو instapay)..." oninput="renderApps()">
+    </div>
+    <div class="apps-list" id="appsList">
+      <div class="row-desc" style="text-align:center;padding:12px;">اضغط "تحديث القائمة" لعرض التطبيقات المثبتة</div>
+    </div>
   </div>
 
   <div class="card">
@@ -198,6 +201,7 @@
 
 <script>
   const SH = "/data/adb/modules/zerolag_shield/scripts/shield.sh";
+  let allApps = [];
 
   function toggleTheme() {
     const html = document.documentElement;
@@ -226,7 +230,7 @@
   function renderStatus(jsonStr) {
     const s = JSON.parse(jsonStr);
     document.getElementById("domainCount").textContent = Number(s.domains).toLocaleString();
-    document.getElementById("dnsVal").textContent = s.dns_v4;
+    document.getElementById("bypassCount").textContent = Number(s.bypass_count || 0).toLocaleString();
     document.getElementById("lastUpdate").textContent = s.last_update;
     const mb = document.getElementById("mountBadge");
     mb.textContent = s.mounted ? "Hosts نشط (0ms)" : "غير مفعّل";
@@ -236,7 +240,7 @@
     document.getElementById("t_doh").checked = !!s.enable_doh_block;
     document.getElementById("t_quic").checked = !!s.enable_quic_block;
     document.getElementById("t_hyperos").checked = !!s.disable_hyperos_pkgs;
-    document.querySelectorAll(".pill").forEach(p => {
+    document.querySelectorAll(".dns-pills .pill").forEach(p => {
       p.classList.toggle("active", p.dataset.dns === s.dns_v4);
     });
   }
@@ -245,6 +249,63 @@
     try {
       const out = await execCmd(`sh ${SH} status`);
       renderStatus(out);
+    } catch (e) { showLog(e.message); }
+  }
+
+  async function loadApps() {
+    const listEl = document.getElementById("appsList");
+    listEl.innerHTML = '<div class="row-desc" style="text-align:center;padding:10px;">جاري تحميل التطبيقات...</div>';
+    try {
+      const out = await execCmd(`sh ${SH} list_apps`);
+      allApps = out.trim().split("\n").filter(Boolean).map(line => {
+        const [pkg, bypassed] = line.split("|");
+        return { pkg, bypassed: bypassed === "1" };
+      });
+      allApps.sort((a, b) => (b.bypassed - a.bypassed) || a.pkg.localeCompare(b.pkg));
+      renderApps();
+    } catch (e) {
+      listEl.innerHTML = `<div class="row-desc" style="text-align:center;padding:10px;">${e.message}</div>`;
+    }
+  }
+
+  function renderApps() {
+    const q = (document.getElementById("appSearch").value || "").trim().toLowerCase();
+    const filtered = allApps.filter(a => !q || a.pkg.toLowerCase().includes(q));
+    const listEl = document.getElementById("appsList");
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="row-desc" style="text-align:center;padding:10px;">مفيش نتائج مطابقة</div>';
+      return;
+    }
+    listEl.innerHTML = filtered.slice(0, 80).map(a => `
+      <div class="row">
+        <div class="row-info">
+          <div class="app-pkg">${a.pkg}</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" ${a.bypassed ? "checked" : ""} onchange="toggleAppBypass('${a.pkg}', this.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+    `).join("");
+  }
+
+  async function toggleAppBypass(pkg, checked) {
+    try {
+      const cmd = checked ? `sh ${SH} bypass_add "${pkg}"` : `sh ${SH} bypass_del "${pkg}"`;
+      const out = await execCmd(cmd);
+      const item = allApps.find(a => a.pkg === pkg);
+      if (item) item.bypassed = checked;
+      showLog(out);
+      await loadStatus();
+    } catch (e) { showLog(e.message); }
+  }
+
+  async function applyPreset(preset) {
+    try {
+      const out = await execCmd(`sh ${SH} bypass_preset ${preset}`);
+      showLog(out);
+      await loadStatus();
+      await loadApps();
     } catch (e) { showLog(e.message); }
   }
 
@@ -295,6 +356,7 @@
   }
 
   loadStatus();
+  loadApps();
 </script>
 </body>
 </html>
