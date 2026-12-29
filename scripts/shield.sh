@@ -1,0 +1,349 @@
+#!/system/bin/sh
+# ZeroLag Shield Core Engine (Hosts + Anti-Bypass iptables + HyperOS Shield)
+
+MODDIR="${0%/*}/.."
+DATA_DIR="/data/adb/zerolag_shield"
+CONFIG_FILE="$DATA_DIR/config.sh"
+HOSTS_FILE="$DATA_DIR/hosts"
+WHITELIST_FILE="$DATA_DIR/whitelist.txt"
+BLACKLIST_FILE="$DATA_DIR/blacklist.txt"
+SOURCES_FILE="$DATA_DIR/sources.txt"
+DOH_FILE="$DATA_DIR/doh_ips.txt"
+LOG_FILE="$DATA_DIR/shield.log"
+
+[ -f "$CONFIG_FILE" ] && . "$CONFIG_FILE"
+
+log() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
+}
+
+find_busybox() {
+    for bb in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /system/bin/busybox; do
+        if [ -x "$bb" ]; then
+            echo "$bb"
+            return 0
+        fi
+    done
+    echo ""
+}
+
+BB="$(find_busybox)"
+
+fetch_url() {
+    url="$1"
+    out="$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --connect-timeout 15 --max-time 60 -A "ZeroLagShield/1.0" "$url" -o "$out" && return 0
+    fi
+    if [ -n "$BB" ]; then
+        "$BB" wget -q -T 30 -O "$out" "$url" && return 0
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q -T 30 -O "$out" "$url" && return 0
+    fi
+    return 1
+}
+
+mount_hosts() {
+    [ "$ENABLE_HOSTS" != "1" ] && return 0
+    [ ! -f "$HOSTS_FILE" ] && return 1
+
+    chmod 0644 "$HOSTS_FILE"
+    chcon u:object_r:system_file:s0 "$HOSTS_FILE" 2>/dev/null || true
+
+    if ! grep -q "zerolag_shield/hosts" /proc/mounts 2>/dev/null; then
+        mount --bind "$HOSTS_FILE" /system/etc/hosts 2>/dev/null || \
+        mount -o bind "$HOSTS_FILE" /system/etc/hosts 2>/dev/null
+    fi
+    log "Hosts bind-mount verified."
+}
+
+unmount_hosts() {
+    umount -l /system/etc/hosts 2>/dev/null || true
+    log "Hosts unmounted."
+}
+
+flush_iptables() {
+    for tool in iptables ip6tables; do
+        command -v "$tool" >/dev/null 2>&1 || continue
+        "$tool" -t nat -D OUTPUT -j ZLS_DNS 2>/dev/null || true
+        "$tool" -t nat -F ZLS_DNS 2>/dev/null || true
+        "$tool" -t nat -X ZLS_DNS 2>/dev/null || true
+
+        "$tool" -D OUTPUT -j ZLS_FILTER 2>/dev/null || true
+        "$tool" -F ZLS_FILTER 2>/dev/null || true
+        "$tool" -X ZLS_FILTER 2>/dev/null || true
+    done
+    log "Flushed ZLS iptables chains."
+}
+
+apply_iptables() {
+    flush_iptables
+
+    # 1. ForceDNS (Redirect hardcoded port 53 traffic to chosen upstream DNS)
+    if [ "$ENABLE_FORCEDNS" = "1" ] && [ -n "$DNS_UPSTREAM_V4" ]; then
+        if command -v iptables >/dev/null 2>&1; then
+            iptables -t nat -N ZLS_DNS 2>/dev/null || iptables -t nat -F ZLS_DNS
+            iptables -t nat -A ZLS_DNS -d 127.0.0.0/8 -j RETURN
+            iptables -t nat -A ZLS_DNS -d 192.168.0.0/16 -j RETURN
+            iptables -t nat -A ZLS_DNS -d 10.0.0.0/8 -j RETURN
+            iptables -t nat -A ZLS_DNS -p udp --dport 53 -j DNAT --to-destination "${DNS_UPSTREAM_V4}:53"
+            iptables -t nat -A ZLS_DNS -p tcp --dport 53 -j DNAT --to-destination "${DNS_UPSTREAM_V4}:53"
+            iptables -t nat -I OUTPUT 1 -j ZLS_DNS
+            log "ForceDNS enabled -> $DNS_UPSTREAM_V4"
+        fi
+    fi
+
+    # 2. Filter Chain (DoH/DoT Anti-Bypass + QUIC UDP 443 Drop)
+    if [ "$ENABLE_DOH_BLOCK" = "1" ] || [ "$ENABLE_QUIC_BLOCK" = "1" ]; then
+        if command -v iptables >/dev/null 2>&1; then
+            iptables -N ZLS_FILTER 2>/dev/null || iptables -F ZLS_FILTER
+            iptables -A ZLS_FILTER -m owner --uid-owner 0 -j RETURN
+
+            if [ "$ENABLE_DOH_BLOCK" = "1" ] && [ -f "$DOH_FILE" ]; then
+                while IFS= read -r ip; do
+                    ip="$(echo "$ip" | sed 's/#.*//g' | tr -d ' \t\r')"
+                    [ -z "$ip" ] && continue
+                    iptables -A ZLS_FILTER -d "$ip" -p tcp --dport 443 -j REJECT --reject-with tcp-reset 2>/dev/null || \
+                    iptables -A ZLS_FILTER -d "$ip" -p tcp --dport 443 -j DROP
+                    iptables -A ZLS_FILTER -d "$ip" -p udp --dport 443 -j DROP
+                    iptables -A ZLS_FILTER -d "$ip" -p tcp --dport 853 -j REJECT --reject-with tcp-reset 2>/dev/null || \
+                    iptables -A ZLS_FILTER -d "$ip" -p tcp --dport 853 -j DROP
+                done < "$DOH_FILE"
+                log "DoH/DoT Anti-Bypass rules applied."
+            fi
+
+            if [ "$ENABLE_QUIC_BLOCK" = "1" ]; then
+                iptables -A ZLS_FILTER -p udp --dport 443 -j DROP
+                log "QUIC (UDP 443) IPv4 block applied."
+            fi
+
+            iptables -I OUTPUT 1 -j ZLS_FILTER
+        fi
+
+        if command -v ip6tables >/dev/null 2>&1 && [ "$ENABLE_QUIC_BLOCK" = "1" ]; then
+            ip6tables -N ZLS_FILTER 2>/dev/null || ip6tables -F ZLS_FILTER
+            ip6tables -A ZLS_FILTER -m owner --uid-owner 0 -j RETURN
+            ip6tables -A ZLS_FILTER -p udp --dport 443 -j DROP
+            ip6tables -I OUTPUT 1 -j ZLS_FILTER
+            log "QUIC (UDP 443) IPv6 block applied."
+        fi
+    fi
+}
+
+apply_hyperos_pkgs() {
+    mode="$1"
+    for pkg in com.miui.msa.global com.miui.analytics; do
+        if pm list packages 2>/dev/null | grep -q "package:${pkg}$"; then
+            if [ "$mode" = "1" ]; then
+                pm disable-user --user 0 "$pkg" >/dev/null 2>&1 || true
+            else
+                pm enable "$pkg" >/dev/null 2>&1 || true
+            fi
+        fi
+    done
+    log "HyperOS ad packages mode set to $mode."
+}
+
+build_hosts_offline() {
+    TMP_RAW="$DATA_DIR/hosts.raw.tmp"
+    TMP_OUT="$DATA_DIR/hosts.new.tmp"
+    : > "$TMP_RAW"
+
+    if [ -f "$BLACKLIST_FILE" ]; then
+        sed 's/#.*//g' "$BLACKLIST_FILE" | tr -d '\r' | awk 'NF>0 {print $1}' >> "$TMP_RAW"
+    fi
+
+    {
+        echo "# ZeroLag Shield Hosts (Generated $(date '+%Y-%m-%d %H:%M'))"
+        echo "127.0.0.1 localhost"
+        echo "::1 ip6-localhost"
+        echo "::1 localhost"
+        if [ -f "$WHITELIST_FILE" ]; then
+            WH_CLEAN="$DATA_DIR/wl.tmp"
+            sed 's/#.*//g' "$WHITELIST_FILE" | tr -d '\r' | awk 'NF>0 {print $1}' > "$WH_CLEAN"
+            sort -u "$TMP_RAW" | grep -Fvx -f "$WH_CLEAN" | awk 'NF>0 {print "0.0.0.0 " $1}'
+            rm -f "$WH_CLEAN"
+        else
+            sort -u "$TMP_RAW" | awk 'NF>0 {print "0.0.0.0 " $1}'
+        fi
+    } > "$TMP_OUT"
+
+    mv "$TMP_OUT" "$HOSTS_FILE"
+    rm -f "$TMP_RAW"
+    chmod 0644 "$HOSTS_FILE"
+}
+
+add_domain_live() {
+    list_type="$1"
+    domain="$(echo "$2" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9.-')"
+    [ -z "$domain" ] && { echo "Invalid domain"; return 1; }
+
+    if [ "$list_type" = "whitelist" ]; then
+        grep -Fxq "$domain" "$WHITELIST_FILE" 2>/dev/null || echo "$domain" >> "$WHITELIST_FILE"
+        if [ -f "$HOSTS_FILE" ]; then
+            TMP_H="$DATA_DIR/hosts.wl.tmp"
+            grep -Fvx "0.0.0.0 $domain" "$HOSTS_FILE" > "$TMP_H" && mv "$TMP_H" "$HOSTS_FILE"
+            chmod 0644 "$HOSTS_FILE"
+            chcon u:object_r:system_file:s0 "$HOSTS_FILE" 2>/dev/null || true
+        fi
+        echo "Whitelisted $domain live (existing lists preserved)."
+    else
+        grep -Fxq "$domain" "$BLACKLIST_FILE" 2>/dev/null || echo "$domain" >> "$BLACKLIST_FILE"
+        if [ -f "$HOSTS_FILE" ] && ! grep -Fxq "0.0.0.0 $domain" "$HOSTS_FILE"; then
+            echo "0.0.0.0 $domain" >> "$HOSTS_FILE"
+        fi
+        echo "Blacklisted $domain live (existing lists preserved)."
+    fi
+    mount_hosts
+}
+
+update_hosts() {
+    TMP_DIR="$DATA_DIR/tmp_update"
+    rm -rf "$TMP_DIR"
+    mkdir -p "$TMP_DIR"
+    TMP_DOMAINS="$TMP_DIR/domains.txt"
+    : > "$TMP_DOMAINS"
+
+    echo "Starting blocklist update..."
+    fetched=0
+    if [ -f "$SOURCES_FILE" ]; then
+        while IFS= read -r url; do
+            url="$(echo "$url" | sed 's/#.*//g' | tr -d ' \t\r')"
+            [ -z "$url" ] && continue
+            echo "Fetching: $url"
+            dl="$TMP_DIR/src_${fetched}.txt"
+            if fetch_url "$url" "$dl"; then
+                tr -d '\r' < "$dl" | awk '
+                    /^[[:space:]]*#/ { next }
+                    /^[[:space:]]*$/ { next }
+                    ($1 == "0.0.0.0" || $1 == "127.0.0.1") && NF >= 2 {
+                        d = $2
+                        if (d != "localhost" && d != "localhost.localdomain" && d != "local" && d != "0.0.0.0" && d !~ /^#/) print tolower(d)
+                    }
+                ' >> "$TMP_DOMAINS"
+                fetched=$((fetched + 1))
+                echo "OK: $url"
+            else
+                echo "WARN: Failed to fetch $url"
+            fi
+        done < "$SOURCES_FILE"
+    fi
+
+    if [ -f "$BLACKLIST_FILE" ]; then
+        sed 's/#.*//g' "$BLACKLIST_FILE" | tr -d '\r' | awk 'NF>0 {print tolower($1)}' >> "$TMP_DOMAINS"
+    fi
+
+    if [ ! -s "$TMP_DOMAINS" ]; then
+        echo "ERROR: No domains collected; keeping existing hosts."
+        rm -rf "$TMP_DIR"
+        return 1
+    fi
+
+    WH_CLEAN="$TMP_DIR/wl.txt"
+    : > "$WH_CLEAN"
+    if [ -f "$WHITELIST_FILE" ]; then
+        sed 's/#.*//g' "$WHITELIST_FILE" | tr -d '\r' | awk 'NF>0 {print tolower($1)}' > "$WH_CLEAN"
+    fi
+
+    TMP_FINAL="$TMP_DIR/hosts.final"
+    {
+        echo "# ZeroLag Shield Hosts - Updated $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "127.0.0.1 localhost"
+        echo "::1 ip6-localhost"
+        echo "::1 localhost"
+        if [ -s "$WH_CLEAN" ]; then
+            sort -u "$TMP_DOMAINS" | grep -Fvx -f "$WH_CLEAN" | awk '{print "0.0.0.0 " $1}'
+        else
+            sort -u "$TMP_DOMAINS" | awk '{print "0.0.0.0 " $1}'
+        fi
+    } > "$TMP_FINAL"
+
+    mv "$TMP_FINAL" "$HOSTS_FILE"
+    chmod 0644 "$HOSTS_FILE"
+    chcon u:object_r:system_file:s0 "$HOSTS_FILE" 2>/dev/null || true
+
+    NOW="$(date '+%Y-%m-%d %H:%M')"
+    if grep -q '^LAST_UPDATE=' "$CONFIG_FILE" 2>/dev/null; then
+        sed -i "s|^LAST_UPDATE=.*|LAST_UPDATE=\"$NOW\"|" "$CONFIG_FILE"
+    else
+        echo "LAST_UPDATE=\"$NOW\"" >> "$CONFIG_FILE"
+    fi
+
+    rm -rf "$TMP_DIR"
+    mount_hosts
+    COUNT="$(grep -c '^0\.0\.0\.0 ' "$HOSTS_FILE" 2>/dev/null || echo 0)"
+    echo "Update complete! Total blocked domains: $COUNT"
+    log "Hosts updated: $COUNT domains."
+}
+
+set_config() {
+    key="$1"
+    val="$2"
+    if grep -q "^${key}=" "$CONFIG_FILE" 2>/dev/null; then
+        sed -i "s|^${key}=.*|${key}=\"${val}\"|" "$CONFIG_FILE"
+    else
+        echo "${key}=\"${val}\"" >> "$CONFIG_FILE"
+    fi
+}
+
+print_status() {
+    COUNT="$(grep -c '^0\.0\.0\.0 ' "$HOSTS_FILE" 2>/dev/null || echo 0)"
+    MOUNTED=0
+    grep -q "zerolag_shield/hosts" /proc/mounts 2>/dev/null && MOUNTED=1
+    cat <<EOF
+{
+  "domains": $COUNT,
+  "mounted": $MOUNTED,
+  "enable_hosts": ${ENABLE_HOSTS:-1},
+  "enable_forcedns": ${ENABLE_FORCEDNS:-1},
+  "dns_v4": "${DNS_UPSTREAM_V4:-1.1.1.1}",
+  "enable_doh_block": ${ENABLE_DOH_BLOCK:-1},
+  "enable_quic_block": ${ENABLE_QUIC_BLOCK:-1},
+  "disable_hyperos_pkgs": ${DISABLE_HYPEROS_AD_PKGS:-0},
+  "last_update": "${LAST_UPDATE:-Never}"
+}
+EOF
+}
+
+case "$1" in
+    mount)
+        mount_hosts
+        ;;
+    unmount)
+        unmount_hosts
+        ;;
+    apply)
+        [ "$ENABLE_HOSTS" = "1" ] && mount_hosts || unmount_hosts
+        apply_iptables
+        ;;
+    flush)
+        flush_iptables
+        ;;
+    update)
+        update_hosts
+        ;;
+    seed)
+        build_hosts_offline
+        ;;
+    add)
+        add_domain_live "$2" "$3"
+        ;;
+    set)
+        set_config "$2" "$3"
+        . "$CONFIG_FILE"
+        if [ "$2" = "DISABLE_HYPEROS_AD_PKGS" ]; then
+            apply_hyperos_pkgs "$3"
+        else
+            [ "$ENABLE_HOSTS" = "1" ] && mount_hosts || unmount_hosts
+            apply_iptables
+        fi
+        print_status
+        ;;
+    status)
+        print_status
+        ;;
+    *)
+        echo "Usage: $0 {mount|unmount|apply|flush|update|seed|add <whitelist|blacklist> <domain>|set <KEY> <VAL>|status}"
+        exit 1
+        ;;
+esac

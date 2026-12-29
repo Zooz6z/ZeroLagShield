@@ -1,0 +1,4 @@
+# ZeroLag Shield Blocklist Sources (1 URL per line, # to disable)
+https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
+https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/hosts/light.txt
+https://small.oisd.nl/hosts

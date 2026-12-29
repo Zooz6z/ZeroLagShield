@@ -1,0 +1,10 @@
+# ZeroLag Shield Whitelist (1 domain per line)
+clients4.google.com
+clients2.google.com
+connectivitycheck.gstatic.com
+www.gstatic.com
+dl.google.com
+play.googleapis.com
+mtalk.google.com
+graph.instagram.com
+s.youtube.com

@@ -1,0 +1,165 @@
+name: Build & Release ZeroLag Shield
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-module:
+    name: Validate & Package Root Module
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Prepare CI directories
+        run: mkdir -p ci_logs dist
+
+      - name: 1. POSIX Syntax Check (sh -n)
+        id: syntax_check
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo "=== Running sh -n on all module scripts ==="
+            for f in customize.sh post-fs-data.sh service.sh action.sh uninstall.sh scripts/shield.sh META-INF/com/google/android/update-binary; do
+              echo "Checking $f ..."
+              sh -n "$f"
+            done
+            echo "All scripts passed sh -n."
+          } 2>&1 | tee ci_logs/01-syntax.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: 2. ShellCheck Static Analysis (Errors Only)
+        id: shellcheck
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo "=== ShellCheck Version ==="
+            shellcheck --version
+            echo "=== Checking scripts ==="
+            shellcheck -s sh -S error customize.sh post-fs-data.sh service.sh action.sh uninstall.sh scripts/shield.sh META-INF/com/google/android/update-binary
+            echo "ShellCheck passed with 0 errors."
+          } 2>&1 | tee ci_logs/02-shellcheck.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: 3. Validate module.prop & WebUI
+        id: metadata_check
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            echo "=== Validating module.prop ==="
+            for key in id name version versionCode author description; do
+              grep -q "^${key}=" module.prop || { echo "ERROR: Missing $key in module.prop"; exit 1; }
+            done
+            test -s webroot/index.html || { echo "ERROR: webroot/index.html missing or empty"; exit 1; }
+            echo "Metadata and WebUI verified."
+          } 2>&1 | tee ci_logs/03-metadata.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: 4. Package Flashable Module ZIP
+        id: package_zip
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          {
+            VERSION="$(grep '^version=' module.prop | cut -d= -f2- | tr -d '\r')"
+            ZIP_NAME="ZeroLagShield_${VERSION}_KSU_Magisk.zip"
+            echo "Packaging dist/${ZIP_NAME} ..."
+            chmod 0755 customize.sh post-fs-data.sh service.sh action.sh uninstall.sh scripts/shield.sh META-INF/com/google/android/update-binary
+            zip -r9 "dist/${ZIP_NAME}" \
+              META-INF \
+              module.prop \
+              customize.sh \
+              post-fs-data.sh \
+              service.sh \
+              action.sh \
+              uninstall.sh \
+              scripts \
+              defaults \
+              webroot
+            unzip -tq "dist/${ZIP_NAME}"
+            sha256sum "dist/${ZIP_NAME}" > "dist/${ZIP_NAME}.sha256"
+            ls -lh dist/
+          } 2>&1 | tee ci_logs/04-package.log
+          exit "${PIPESTATUS[0]}"
+
+      - name: Upload Module Artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ZeroLagShield-Module
+          path: dist/*
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload CI Logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-logs
+          path: ci_logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publish GitHub Release (on tag push)
+        id: gh_release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.syntax_check.outcome == 'success' && steps.shellcheck.outcome == 'success' && steps.metadata_check.outcome == 'success' && steps.package_zip.outcome == 'success'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+
+      - name: Consolidated Error Summary Gate
+        if: always()
+        shell: bash
+        run: |
+          FAILED=0
+          {
+            echo "## ZeroLag Shield CI Summary"
+            echo "| Step | Outcome |"
+            echo "| :--- | :--- |"
+            echo "| 1. POSIX Syntax (sh -n) | ${{ steps.syntax_check.outcome }} |"
+            echo "| 2. ShellCheck | ${{ steps.shellcheck.outcome }} |"
+            echo "| 3. Metadata & WebUI | ${{ steps.metadata_check.outcome }} |"
+            echo "| 4. Package ZIP | ${{ steps.package_zip.outcome }} |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          check_step() {
+            local name="$1"
+            local outcome="$2"
+            local logfile="$3"
+            if [ "$outcome" != "success" ]; then
+              FAILED=1
+              echo "" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "### Failure in: $name" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo '```text' | tee -a "$GITHUB_STEP_SUMMARY"
+              tail -n 60 "$logfile" 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY" || echo "No log found"
+              echo '```' | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+
+          check_step "POSIX Syntax (sh -n)" "${{ steps.syntax_check.outcome }}" "ci_logs/01-syntax.log"
+          check_step "ShellCheck" "${{ steps.shellcheck.outcome }}" "ci_logs/02-shellcheck.log"
+          check_step "Metadata & WebUI" "${{ steps.metadata_check.outcome }}" "ci_logs/03-metadata.log"
+          check_step "Package ZIP" "${{ steps.package_zip.outcome }}" "ci_logs/04-package.log"
+
+          if [ "$FAILED" -ne 0 ]; then
+            echo "One or more CI steps failed. See consolidated summary above."
+            exit 1
+          fi
+          echo "All CI steps passed cleanly!"

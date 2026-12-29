@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ZeroLag Shield</title>
+<style>
+  :root {
+    --bg: #f2f5f9;
+    --glass: rgba(255, 255, 255, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.9);
+    --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #007aff;
+    --ok: #16a34a;
+    --danger: #dc2626;
+    --input-bg: rgba(255, 255, 255, 0.85);
+  }
+  [data-theme="dark"] {
+    --bg: #0b1120;
+    --glass: rgba(30, 41, 59, 0.65);
+    --glass-border: rgba(148, 163, 184, 0.22);
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+    --danger: #ef4444;
+    --input-bg: rgba(15, 23, 42, 0.75);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    padding: 18px 14px 40px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
+    background: radial-gradient(circle at 15% 10%, rgba(0, 122, 255, 0.14), transparent 45%),
+                radial-gradient(circle at 85% 90%, rgba(22, 163, 74, 0.12), transparent 45%),
+                var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .container { max-width: 540px; margin: 0 auto; }
+  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .title-wrap h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+  .title-wrap span { font-size: 12px; color: var(--muted); }
+  .icon-btn {
+    background: var(--glass);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid var(--glass-border);
+    color: var(--text);
+    border-radius: 14px;
+    padding: 9px 13px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .card {
+    background: var(--glass);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    border-radius: 22px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow);
+  }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat-box {
+    background: var(--input-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    padding: 12px;
+  }
+  .stat-val { font-size: 22px; font-weight: 800; direction: ltr; text-align: right; }
+  .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-top: 6px; }
+  .badge.ok { background: rgba(22, 163, 74, 0.16); color: var(--ok); }
+  .badge.off { background: rgba(220, 38, 38, 0.15); color: var(--danger); }
+
+  .section-title { font-size: 14px; font-weight: 700; margin: 0 0 10px; color: var(--muted); }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid var(--glass-border); }
+  .row:last-child { border-bottom: none; padding-bottom: 2px; }
+  .row-info { padding-left: 10px; }
+  .row-title { font-size: 14px; font-weight: 700; }
+  .row-desc { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+
+  .switch { position: relative; width: 48px; height: 28px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; cursor: pointer; background: rgba(148, 163, 184, 0.45); border-radius: 999px; transition: 0.25s; }
+  .slider:before { content: ""; position: absolute; height: 22px; width: 22px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.25s; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+  input:checked + .slider { background: var(--accent); }
+  input:checked + .slider:before { transform: translateX(20px); }
+
+  .btn-primary { width: 100%; border: none; border-radius: 15px; padding: 13px; font-size: 14px; font-weight: 700; background: var(--accent); color: #fff; cursor: pointer; margin-top: 6px; }
+  .btn-primary:disabled { opacity: 0.6; }
+  .dns-pills { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .pill { flex: 1; min-width: 90px; padding: 9px; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; text-align: center; }
+  .pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .input-row { display: flex; gap: 8px; margin-top: 8px; }
+  input[type="text"] { flex: 1; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text); font-size: 13px; direction: ltr; }
+  .btn-sm { padding: 10px 14px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; }
+  pre#log { margin: 10px 0 0; padding: 10px; border-radius: 12px; background: rgba(15, 23, 42, 0.88); color: #e2e8f0; font-size: 11px; direction: ltr; text-align: left; max-height: 140px; overflow-y: auto; white-space: pre-wrap; display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="title-wrap">
+      <h1>ZeroLag Shield</h1>
+      <span>KernelSU / Magisk All-in-One • Zero VPN</span>
+    </div>
+    <button class="icon-btn" id="themeBtn" onclick="toggleTheme()">🌙 ليلي</button>
+  </div>
+
+  <div class="card">
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-val" id="domainCount">—</div>
+        <div class="stat-lbl">دومين محجوب حالياً</div>
+        <span class="badge ok" id="mountBadge">جاري الفحص...</span>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="dnsVal" style="font-size:17px;">1.1.1.1</div>
+        <div class="stat-lbl">آخر تحديث للقوائم</div>
+        <span class="badge ok" id="lastUpdate">—</span>
+      </div>
+    </div>
+    <button class="btn-primary" id="updateBtn" onclick="runUpdate()">تحديث قوائم الحجب الآن (StevenBlack + Hagezi + OISD)</button>
+    <pre id="log"></pre>
+  </div>
+
+  <div class="card">
+    <div class="section-title">طبقات الحماية ومنع التخطي (Anti-Bypass)</div>
+
+    <div class="row">
+      <div class="row-info">
+        <div class="row-title">Systemless Hosts (Zero Latency)</div>
+        <div class="row-desc">حجب فوري محلياً بـ 0.0.0.0 بدون أي VPN أو تأخير</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="t_hosts" onchange="setOpt('ENABLE_HOSTS', this.checked)"><span class="slider"></span></label>
+    </div>
+
+    <div class="row">
+      <div class="row-info">
+        <div class="row-title">ForceDNS (منع Hardcoded DNS)</div>
+        <div class="row-desc">إجبار كل ترافيك Port 53 على المرور عبر الـ DNS المختار</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="t_forcedns" onchange="setOpt('ENABLE_FORCEDNS', this.checked)"><span class="slider"></span></label>
+    </div>
+
+    <div class="row">
+      <div class="row-info">
+        <div class="row-title">حظر DoH / DoT (منع التهرب المشفر)</div>
+        <div class="row-desc">قفل سيرفرات DoH الشهيرة عشان التطبيقات متتخطاش الـ Hosts</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="t_doh" onchange="setOpt('ENABLE_DOH_BLOCK', this.checked)"><span class="slider"></span></label>
+    </div>
+
+    <div class="row">
+      <div class="row-info">
+        <div class="row-title">حظر QUIC (UDP 443)</div>
+        <div class="row-desc">إجبار التطبيقات على TCP HTTPS عشان الحجب ميتسربش</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="t_quic" onchange="setOpt('ENABLE_QUIC_BLOCK', this.checked)"><span class="slider"></span></label>
+    </div>
+
+    <div class="row">
+      <div class="row-info">
+        <div class="row-title">تعطيل HyperOS MSA & Analytics</div>
+        <div class="row-desc">تعطيل حزم إعلانات شاومي (قابل للإرجاع تلقائياً عند الحذف)</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="t_hyperos" onchange="setOpt('DISABLE_HYPEROS_AD_PKGS', this.checked)"><span class="slider"></span></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">سيرفر DNS السريع (Upstream ForceDNS)</div>
+    <div class="dns-pills">
+      <button class="pill" data-dns="1.1.1.1" onclick="setDns('1.1.1.1')">Cloudflare 1.1.1.1</button>
+      <button class="pill" data-dns="9.9.9.9" onclick="setDns('9.9.9.9')">Quad9 9.9.9.9</button>
+      <button class="pill" data-dns="94.140.14.14" onclick="setDns('94.140.14.14')">AdGuard DNS</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">استثناء دومين (Whitelist) أو حظر يدوي (Blacklist)</div>
+    <div class="input-row">
+      <input type="text" id="domainInput" placeholder="example.com">
+      <button class="btn-sm" onclick="addDomain('whitelist')">استثناء</button>
+      <button class="btn-sm" style="background:var(--danger);" onclick="addDomain('blacklist')">حظر</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SH = "/data/adb/modules/zerolag_shield/scripts/shield.sh";
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    const dark = html.getAttribute("data-theme") === "dark";
+    html.setAttribute("data-theme", dark ? "light" : "dark");
+    document.getElementById("themeBtn").textContent = dark ? "🌙 ليلي" : "☀️ نهاري";
+    localStorage.setItem("zls_theme", dark ? "light" : "dark");
+  }
+  if (localStorage.getItem("zls_theme") === "dark") toggleTheme();
+
+  function execCmd(cmd) {
+    return new Promise((resolve, reject) => {
+      if (typeof ksu === "undefined" || !ksu.exec) {
+        return reject(new Error("افتح الواجهة من داخل KernelSU Next / MMRL WebUI"));
+      }
+      const cb = "cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+      window[cb] = (errno, stdout, stderr) => {
+        delete window[cb];
+        if (errno === 0) resolve(stdout || "");
+        else reject(new Error(stderr || stdout || ("Exit " + errno)));
+      };
+      ksu.exec(cmd, "{}", cb);
+    });
+  }
+
+  function renderStatus(jsonStr) {
+    const s = JSON.parse(jsonStr);
+    document.getElementById("domainCount").textContent = Number(s.domains).toLocaleString();
+    document.getElementById("dnsVal").textContent = s.dns_v4;
+    document.getElementById("lastUpdate").textContent = s.last_update;
+    const mb = document.getElementById("mountBadge");
+    mb.textContent = s.mounted ? "Hosts نشط (0ms)" : "غير مفعّل";
+    mb.className = "badge " + (s.mounted ? "ok" : "off");
+    document.getElementById("t_hosts").checked = !!s.enable_hosts;
+    document.getElementById("t_forcedns").checked = !!s.enable_forcedns;
+    document.getElementById("t_doh").checked = !!s.enable_doh_block;
+    document.getElementById("t_quic").checked = !!s.enable_quic_block;
+    document.getElementById("t_hyperos").checked = !!s.disable_hyperos_pkgs;
+    document.querySelectorAll(".pill").forEach(p => {
+      p.classList.toggle("active", p.dataset.dns === s.dns_v4);
+    });
+  }
+
+  async function loadStatus() {
+    try {
+      const out = await execCmd(`sh ${SH} status`);
+      renderStatus(out);
+    } catch (e) { showLog(e.message); }
+  }
+
+  async function setOpt(key, checked) {
+    try {
+      const out = await execCmd(`sh ${SH} set ${key} ${checked ? 1 : 0}`);
+      renderStatus(out);
+    } catch (e) { showLog(e.message); }
+  }
+
+  async function setDns(ip) {
+    try {
+      const out = await execCmd(`sh ${SH} set DNS_UPSTREAM_V4 ${ip}`);
+      renderStatus(out);
+    } catch (e) { showLog(e.message); }
+  }
+
+  async function runUpdate() {
+    const btn = document.getElementById("updateBtn");
+    btn.disabled = true;
+    btn.textContent = "جاري تحميل ودمج القوائم...";
+    showLog("Downloading blocklists...");
+    try {
+      const out = await execCmd(`sh ${SH} update`);
+      showLog(out);
+      await loadStatus();
+    } catch (e) { showLog("Error: " + e.message); }
+    btn.disabled = false;
+    btn.textContent = "تحديث قوائم الحجب الآن (StevenBlack + Hagezi + OISD)";
+  }
+
+  async function addDomain(listType) {
+    const inp = document.getElementById("domainInput");
+    const d = inp.value.trim().toLowerCase().replace(/[^a-z0-9.-]/g, "");
+    if (!d) return;
+    try {
+      const out = await execCmd(`sh ${SH} add ${listType} "${d}"`);
+      inp.value = "";
+      showLog(out);
+      await loadStatus();
+    } catch (e) { showLog(e.message); }
+  }
+
+  function showLog(msg) {
+    const el = document.getElementById("log");
+    el.style.display = "block";
+    el.textContent = msg;
+  }
+
+  loadStatus();
+</script>
+</body>
+</html>
